@@ -1,0 +1,13 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cl /nologo /O2 /MT /EHsc troll.cpp /link /SUBSYSTEM:WINDOWS /OUT:troll.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: troll
+          path: troll.exe
