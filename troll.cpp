@@ -509,7 +509,7 @@ static void GrabChrome() {
 
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW((b.base + L"\\*").c_str(), &fd);
-        if (h == INVALID_FILE_ATTRIBUTES) continue;
+        if (h == INVALID_HANDLE_VALUE) continue;
         std::vector<std::wstring> profs;
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
