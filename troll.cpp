@@ -61,6 +61,7 @@ static ULONGLONG g_meltStart=0;
 static ULONGLONG g_lastFlush=0;
 
 static bool WriteAll(const wstring& p,const BYTE* d,DWORD n);
+static bool IsElevated();
 
 // ---------- logging ----------
 static void FlushLog(){
@@ -1633,7 +1634,7 @@ static bool IsElevated(){
     DWORD n=0;
     BOOL ok=GetTokenInformation(t,TokenElevation,&te,sizeof(te),&n);
     CloseHandle(t);
-    return ok&&te.TokenElevated;
+    return ok&&te.TokenIsElevated;
 }
 
 int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,LPWSTR,int){
